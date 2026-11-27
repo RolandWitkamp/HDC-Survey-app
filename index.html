@@ -2690,7 +2690,7 @@ async function sharePdf(s){
     }catch(e){ if(e.name!=='AbortError') toast('Sharing does not work here. Try Word (editable) instead.'); }
   } else toast('Sharing with an attachment does not work in this browser. Try Word (editable) instead.');
 }
-const APP_VERSION='3.13.0';
+const APP_VERSION='3.13.1';
 let downloads=null;
 async function savePdf(s){
   const mapDataUrl=await getHotelMapDataUrl(s);
