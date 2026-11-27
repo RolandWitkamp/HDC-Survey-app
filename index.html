@@ -419,7 +419,7 @@ let missingOnly = false, missingFor = null;
 let advancedUnlocked = false, versionTaps = 0, versionTapTimer = null;
 let saveTimer=null;
 function flushPersist(){ clearTimeout(saveTimer); saveTimer=null; store.set('surveys-v2',S.surveys); store.set('groups',S.groups); store.set('trips',S.trips); store.set('defaultRep',S.defaultRep); store.set('autoDriveTime',S.autoDriveTime); store.set('autoAddress',S.autoAddress); store.set('googleMapsKey',S.googleMapsKey); store.set('autoAirQuality',S.autoAirQuality); store.set('waqiToken',S.waqiToken); store.set('autoSavePhotos',S.autoSavePhotos); syncNow(); }
-function persist(){ clearTimeout(saveTimer); saveTimer=setTimeout(flushPersist,300); }
+function persist(){ clearTimeout(saveTimer); saveTimer=setTimeout(flushPersist,300); if(typeof updateSyncLine==='function') updateSyncLine(); }
 // Everything already auto-saves (persist() above, debounced + synced in the background) -- this
 // is purely for the explicit "Save" buttons, which skip the debounce and wait for the sync to
 // actually finish so the toast can honestly say whether it reached the server or just this device.
@@ -429,9 +429,15 @@ async function doManualSave(label){
   store.set('defaultRep',S.defaultRep); store.set('autoDriveTime',S.autoDriveTime); store.set('autoAddress',S.autoAddress);
   store.set('googleMapsKey',S.googleMapsKey); store.set('autoAirQuality',S.autoAirQuality); store.set('waqiToken',S.waqiToken);
   store.set('autoSavePhotos',S.autoSavePhotos);
-  const canSync=sb && sbUser && navigator.onLine;
-  if(canSync) await syncNow();
-  toast(canSync ? `${label} saved and synced.` : `${label} saved on this device.`);
+  if(!sb || !sbUser) return toast(`${label} saved on this device (not logged in).`);
+  if(!navigator.onLine){ updateSyncLine(); return toast(`${label} saved on this device. It goes to the server when you are back online.`); }
+  const btn=document.querySelector('[data-a="savesurvey"],[data-a="savetrip"]'); if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
+  const r=await syncNow();
+  if(btn){ btn.disabled=false; btn.textContent=`Save ${label.toLowerCase()}`; }
+  const o=label==='Survey'?cur():curTrip();
+  const ok=r.ok && (!o || (label==='Survey'?surveySynced(o):tripSynced(o)));
+  updateSyncLine();
+  toast(ok ? `${label} saved on the server ✓` : `${label} saved on this device, but not yet on the server${r.reason?` (${r.reason})`:''}. It will be retried automatically.`);
 }
 document.addEventListener('visibilitychange', ()=>{
   if(document.visibilityState==='hidden'){
@@ -586,8 +592,7 @@ function setBar(html){
   const home=(view.name==='home'?'':`<button class="icon-btn" data-a="home" aria-label="Home">${ICON.mark}</button>`);
   const badge=(sbIsAdmin && pendingCount>0)?`<span style="position:absolute;top:2px;right:2px;background:var(--s1);color:#fff;font-size:10px;line-height:1;padding:2px 5px;border-radius:8px;min-width:14px;text-align:center;font-weight:700">${pendingCount>9?'9+':pendingCount}</span>`:'';
   const extras=(view.name==='docs'?'':`<button class="icon-btn" data-a="docs" aria-label="Policy document">${ICON.book}</button>`)
-    +(view.name==='settings'?'':`<button class="icon-btn" style="position:relative" data-a="settings" aria-label="Settings">${ICON.settings}${badge}</button>`)
-    +(sbUser?`<button class="icon-btn" data-a="logout" aria-label="Log out">${ICON.logout}</button>`:'');
+    +(view.name==='settings'?'':`<button class="icon-btn" style="position:relative" data-a="settings" aria-label="Settings">${ICON.settings}${badge}</button>`);
   $('#bar').innerHTML=home+html+extras;
 }
 function setDock(html){ const d=$('#dock'); if(!html){d.hidden=true;return;} d.hidden=false; $('#dockIn').innerHTML=html; }
@@ -775,7 +780,7 @@ const badgeAttrs = s=>forcedDone(s)?'data-on="1"':(TOTAL-doneCount(s)>0?'data-on
 function renderEdit(){
   const s=cur(); if(!s){view={name:'home'};return render();}
   if(missingFor!==s.id){ missingOnly=false; missingFor=s.id; }
-  setBar(`<button class="icon-btn" data-a="back-trip" aria-label="Back">←</button><h1>${esc(title(s))}</h1><button class="icon-btn" data-a="sharesurvey" aria-label="Export survey (backup)">${ICON.share}</button><button class="icon-btn" data-a="savephotos" aria-label="Save photos to library">${ICON.image}</button><button class="icon-btn" data-a="delete" aria-label="Delete survey">${ICON.trash}</button>`);
+  setBar(`<button class="icon-btn" data-a="back-trip" aria-label="Back">←</button><h1>${esc(title(s))}</h1><button class="icon-btn" data-a="delete" aria-label="Delete survey">${ICON.trash}</button>`);
   const v=verdict(s);
   $('#app').innerHTML = `
     <section class="panel">
@@ -823,6 +828,7 @@ function renderEdit(){
     </section>`; }).join('')}
     <section class="panel">
       <button type="button" class="btn wide primary" data-a="savesurvey">Save survey</button>
+      <p class="hint" id="syncLine" style="margin-top:8px;text-align:center">${syncLineHTML()}</p>
     </section>`;
   setDock(editDockHTML(s));
   // A straight copy of the trip's city code happens instantly at survey creation (above); this
@@ -1375,10 +1381,6 @@ function refreshStats(){
   $('#chips').innerHTML=chipsHTML(s);
   SECTIONS.forEach(sec=>{ const el=document.querySelector(`[data-meta="${sec.id}"]`); if(el) el.innerHTML=metaHTML(s,sec); });
   setDock(editDockHTML(s));
-  if(doneCount(s)===TOTAL && !s.backupPrompted){
-    s.backupPrompted=true; persist();
-    if(confirm('Survey complete! Save a backup to iCloud Drive (or Files)?')) exportAll();
-  }
 }
 
 let newNoteType=null;
@@ -1463,15 +1465,12 @@ function renderReport(){
     </section>
     <section class="panel">
       <h2>Send</h2>
-      <p class="hint" style="margin-bottom:12px">The report and mail text are in English, like the checklist.<br><br>
-      <b>Recommended:</b> step 1, save the PDF. Step 2, compose the mail - recipients, cc and subject are already filled in, you just add the saved PDF as an attachment.<br><br>
-      <b>Share with PDF</b> is an alternative that sends the PDF directly, but then you need to paste or type the recipients (on your clipboard) and subject yourself.</p>
-      <div class="actions">
-        <button class="btn" data-a="savepdf">1. Save PDF</button>
-        <button class="btn primary" data-a="mail">2. Compose mail</button>
-        <button class="btn" data-a="share">Share with PDF</button>
-        <button class="btn" data-a="saveword">Save Word document (editable)</button>
-        <button class="btn" data-a="marksent">${s.status==='verzonden'?'Revert to draft':'Mark as sent'}</button>
+      ${sendStatusHTML(s)}
+      <button class="btn primary wide" data-a="mailreport" ${s.mailPending?'disabled':''}>Mail report</button>
+      <p class="hint" style="margin-top:6px">Sends the PDF straight to the recipients above, with you in cc. Replies come back to you. The report and mail are in English, like the checklist.</p>
+      <div class="actions" style="margin-top:12px">
+        <button class="btn" data-a="share">Share PDF</button>
+        <button class="btn" data-a="saveword">Word (editable)</button>
       </div>
     </section>`;
   setDock('');
@@ -1742,6 +1741,7 @@ function renderTrip(){
     </section>
     <section class="panel">
       <button type="button" class="btn wide primary" data-a="savetrip">Save trip</button>
+      <p class="hint" id="syncLine" style="margin-top:8px;text-align:center">${syncLineHTML()}</p>
     </section>
     <section class="panel">
       <button type="button" class="btn wide danger" data-a="deletetrip">Delete trip</button>
@@ -1847,17 +1847,19 @@ document.addEventListener('click', async e=>{
   else if(a==='settings'){view={name:'settings'};render();}
   else if(a==='back-trip'){view={name:'trip',id:s?.tripId};render();}
   else if(a==='exportsummary'){
-    showModal(`<h2>Export summary</h2><p>Choose a style and format.</p>
-      <div class="actions">
-        <p class="hint" style="margin:0">Bullet style (+/- points)</p>
-        <button type="button" class="btn primary" data-a="exportsummarypdf">PDF</button>
-        <button type="button" class="btn" data-a="exportsummaryword">Word document (editable)</button>
-        <p class="hint" style="margin:10px 0 0">Classic trip report (travel details filled in by hand)</p>
-        <button type="button" class="btn primary" data-a="exportclassicpdf">PDF</button>
-        <button type="button" class="btn" data-a="exportclassicword">Word document (editable)</button>
-        <button type="button" class="btn" data-a="modalcancel">Cancel</button>
-      </div>`);
+    showModal(`<h2>Share trip report</h2>
+      <p class="hint">Style</p>
+      <div class="opts" role="group" id="tripStyle" style="margin-top:6px;flex-wrap:wrap">
+        <button type="button" data-a="tripstyle" data-v="bullets" aria-pressed="true">Plus/minus points</button>
+        <button type="button" data-a="tripstyle" data-v="classic" aria-pressed="false">Classic trip report</button></div>
+      <div class="actions" style="margin-top:14px">
+        <button type="button" class="btn primary" data-a="tripsharepdf">Share PDF</button>
+        <button type="button" class="btn" data-a="tripword">Word (editable)</button>
+        <button type="button" class="btn" data-a="modalcancel">Cancel</button></div>`);
   }
+  else if(a==='tripstyle'){ document.querySelectorAll('#tripStyle button').forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }
+  else if(a==='tripsharepdf'||a==='tripword'){ const classic=document.querySelector('#tripStyle [aria-pressed="true"]')?.dataset.v==='classic'; hideModal();
+    (a==='tripsharepdf' ? (classic?exportClassicPdf:exportSummaryPdf) : (classic?exportClassicWord:exportSummaryWord))(); }
   else if(a==='exportsummarypdf'){ hideModal(); exportSummaryPdf(); }
   else if(a==='exportsummaryword'){ hideModal(); exportSummaryWord(); }
   else if(a==='exportclassicpdf'){ hideModal(); exportClassicPdf(); }
@@ -1997,9 +1999,12 @@ document.addEventListener('click', async e=>{
   else if(a==='savephotos'){ savePhotosToLibrary(s); }
   else if(a==='addgroup'){ S.groups.push({id:uid(),name:'',to:'',cc:''}); persist(); render(); }
   else if(a==='delgroup'){ pendingDeletes.groups.push(b.dataset.gid); S.groups=S.groups.filter(g=>g.id!==b.dataset.gid); persist(); render(); }
-  else if(a==='marksent'){ s.status = s.status==='verzonden'?'concept':'verzonden'; touch(s); render(); toast(s.status==='verzonden'?'Marked as sent':'Reverted to draft'); }
+  else if(a==='marksent'){ s.status = s.status==='verzonden'?'concept':'verzonden'; if(s.status==='concept'){ delete s.sentAt; delete s.sentTo; } touch(s); render(); toast(s.status==='verzonden'?'Marked as sent':'Marked as draft again'); }
   else if(a==='mail') openMail(s);
-  else if(a==='share') sharePdf(s);
+  else if(a==='share'){ hideModal(); sharePdf(s); }
+  else if(a==='mailreport') mailReport(s);
+  else if(a==='mailconfirm') mailConfirm(s);
+  else if(a==='cancelmail') cancelMail(s);
   else if(a==='savepdf') savePdf(s);
   else if(a==='saveword') saveWord(s);
   else if(a==='export') exportAll();
@@ -2200,6 +2205,88 @@ async function sendFeedback(){
   else if(!navigator.onLine) toast('Saved. It will be sent automatically when you are back online.');
   else toast('Saved, but sending failed for now. It will be retried automatically.');
 }
+/* Mail report: the PDF is queued locally, uploaded to the private "reports" bucket and mailed by the
+   Edge Function "send-report" (Resend). Offline or failed sends stay queued and are retried with every sync. */
+let reportQueue=null, reportFlush=null;
+async function loadReportQueue(){ if(!reportQueue) reportQueue=(await store.get('reportQueue'))||[]; return reportQueue; }
+const blobToDataUrl = b=>new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(b); });
+const PERMANENT_MAIL_ERRORS=/^(not_configured|no recipients|bad file|too many recipients)/;
+async function flushReports(){ while(reportFlush) await reportFlush.catch(()=>{}); reportFlush=flushReportsRun(); try{ return await reportFlush; } finally{ reportFlush=null; } }
+async function flushReportsRun(){
+  await loadReportQueue();
+  if(!sb || !sbUser || !navigator.onLine || !reportQueue.length) return {sent:0,left:reportQueue.length,error:navigator.onLine?'':'offline'};
+  let sent=0, error='';
+  for(const m of [...reportQueue]){
+    const sv=S.surveys.find(x=>x.id===m.surveyId);
+    try{
+      if(!m.storagePath){
+        const path=`${sbUser.id}/${m.id}.pdf`;
+        const {error:upErr}=await sb.storage.from('reports').upload(path, dataUrlToFile(m.pdf,m.filename), {contentType:'application/pdf',upsert:true});
+        if(upErr){ error='upload failed ('+upErr.message+')'; break; }
+        m.storagePath=path; await store.set('reportQueue',reportQueue);
+      }
+      const {pdf, ...body}=m;
+      const {data, error:fnErr}=await sb.functions.invoke('send-report',{body});
+      if(fnErr || !data?.ok){
+        error=data?.error || (fnErr?.context?.status===404 ? 'not_configured' : fnErr?.message) || 'unknown error';
+        if(PERMANENT_MAIL_ERRORS.test(error)){ reportQueue=reportQueue.filter(x=>x.id!==m.id); if(sv){ delete sv.mailPending; touch(sv); } continue; }
+        break; }
+      reportQueue=reportQueue.filter(x=>x.id!==m.id); sent++;
+      if(sv){ sv.status='verzonden'; sv.sentAt=Date.now(); sv.sentTo=[...(data.to||m.to), ...(data.cc||m.cc||[])]; delete sv.mailPending; touch(sv); }
+    }catch(e){ error=e?.message||String(e); break; }
+  }
+  await store.set('reportQueue',reportQueue);
+  if(view.name==='report') renderReport();
+  return {sent,left:reportQueue.length,error};
+}
+function sendStatusHTML(s){
+  const when=t=>new Date(t).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  if(s.mailPending) return `<p class="hint" style="margin-bottom:10px"><b>Waiting to be sent</b> to ${esc(s.mailPending.to.join(', '))}. It goes out automatically as soon as there is a connection. <button type="button" class="link" data-a="cancelmail" style="padding:0">Cancel</button></p>`;
+  if(s.status==='verzonden') return `<p class="hint" style="margin-bottom:10px"><b>✓ Sent</b>${s.sentAt?` on ${when(s.sentAt)}`:''}${s.sentTo?.length?` to ${esc(s.sentTo.join(', '))}`:''}. <button type="button" class="link" data-a="marksent" style="padding:0">Mark as draft again</button></p>`;
+  return ''; }
+function mailReport(s){
+  const {to,cc}=recipients(s);
+  if(!to.length) return toast('Choose a recipient group or add an address first.');
+  if(!sbUser) return toast('Log in first to mail reports.');
+  const me=sbUser.email||'';
+  showModal(`<h2>Mail report</h2>
+    <p><b>To:</b> ${esc(to.join(', '))}</p>
+    <p style="margin-top:6px"><b>Cc:</b> ${esc([...cc,me].filter(Boolean).join(', '))}</p>
+    <p style="margin-top:6px"><b>Subject:</b> ${esc(subject(s))}</p>
+    <p class="hint" style="margin-top:8px">The PDF report is attached. Replies go to ${esc(me)}.</p>
+    <div class="actions" style="margin-top:12px">
+      <button type="button" class="btn primary" data-a="mailconfirm">Send</button>
+      <button type="button" class="btn" data-a="modalcancel">Cancel</button></div>`); }
+async function mailConfirm(s){
+  const btn=document.querySelector('[data-a="mailconfirm"]'); if(btn){ if(btn.disabled) return; btn.disabled=true; btn.textContent='Preparing PDF…'; }
+  const {to,cc}=recipients(s);
+  const mapDataUrl=await getHotelMapDataUrl(s); await ensurePhotosData(s.photos);
+  let blob; try{ blob=makePdf(s,mapDataUrl); }catch(e){ hideModal(); return toast('Could not create PDF: the PDF library did not load. Check your connection.'); }
+  if(blob.size>28e6){ hideModal(); return toast('This PDF is too large to mail (over 28 MB). Use Share PDF instead.'); }
+  await loadReportQueue();
+  const m={id:uid()+uid()+uid(), surveyId:s.id, to, cc, subject:subject(s), text:mailBody(s), filename:pdfName(s), pdf:await blobToDataUrl(blob)};
+  reportQueue.push(m); await store.set('reportQueue',reportQueue);
+  s.mailPending={id:m.id,to,at:Date.now()}; touch(s);
+  if(btn) btn.textContent='Sending…';
+  const r=await flushReports();
+  if(r.error==='not_configured'){
+    showModal(`<h2>Mailing is not set up yet</h2>
+      <p>Sending reports from the app still needs to be switched on. For now, use Share PDF: the recipients are copied to your clipboard so you can paste them in your mail.</p>
+      <div class="actions" style="margin-top:12px">
+        <button type="button" class="btn primary" data-a="share">Share PDF</button>
+        <button type="button" class="btn" data-a="modalcancel">Close</button></div>`);
+  } else {
+    hideModal();
+    if(!s.mailPending) toast('Report sent ✓');
+    else if(!navigator.onLine || r.error==='offline') toast('No connection. The report will be sent automatically when you are back online.');
+    else toast(`Not sent yet (${r.error||'unknown error'}). It will be retried automatically.`);
+  }
+  if(view.name==='report') renderReport();
+}
+async function cancelMail(s){
+  if(!s.mailPending) return; await loadReportQueue();
+  reportQueue=reportQueue.filter(x=>x.id!==s.mailPending.id); await store.set('reportQueue',reportQueue);
+  delete s.mailPending; touch(s); renderReport(); toast('Sending cancelled'); }
 function openMail(s){
   const {to,cc}=recipients(s);
   if(!to.length) return toast('Choose a recipient group or add an address first.');
@@ -2600,10 +2687,10 @@ async function sharePdf(s){
   if(navigator.canShare && navigator.canShare({files:[file]})){
     try{ await shareGuard({files:[file],title:subject(s),text:mailBody(s)});
       s.status='verzonden'; touch(s); renderReport(); toast(to.length?'Shared. Recipients are on your clipboard.':'Shared.');
-    }catch(e){ if(e.name!=='AbortError') toast('Sharing does not work here. Use Save PDF and Compose mail instead.'); }
-  } else toast('Sharing with attachment does not work in this browser. Use Save PDF and then Compose mail.');
+    }catch(e){ if(e.name!=='AbortError') toast('Sharing does not work here. Try Word (editable) instead.'); }
+  } else toast('Sharing with an attachment does not work in this browser. Try Word (editable) instead.');
 }
-const APP_VERSION='3.12.0';
+const APP_VERSION='3.13.0';
 let downloads=null;
 async function savePdf(s){
   const mapDataUrl=await getHotelMapDataUrl(s);
@@ -2823,14 +2910,36 @@ async function exportAllWord(){
 
 /* ---------- Sync with Supabase (private per-user; offline-first: IndexedDB is always written
    first, this is a best-effort background push/pull that silently no-ops when offline) ---------- */
-let syncing=false;
+/* syncNow() always does a fresh pass: when one is already running it waits for that one first, so a
+   change made during a running sync is never skipped. Returns {ok, reason}. */
+let syncPromise=null, lastSyncOk=0, lastSyncErr='';
 async function syncNow(){
-  if(syncing || !sb || !sbUser || !navigator.onLine) return;
-  syncing=true;
-  try{ await pushDirty(); await pullRemote(); }catch(e){}
-  try{ await flushFeedback(); }catch(e){}
-  syncing=false;
+  if(!sb || !sbUser) return {ok:false, reason:'not logged in'};
+  if(!navigator.onLine) return {ok:false, reason:'offline'};
+  while(syncPromise) await syncPromise.catch(()=>{});
+  syncPromise=runSync();
+  try{ return await syncPromise; } finally{ syncPromise=null; }
 }
+async function runSync(){
+  const errs=[];
+  try{ errs.push(...(await pushDirty())); }catch(e){ errs.push(e?.message||String(e)); }
+  try{ await pullRemote(); }catch(e){}
+  try{ await flushFeedback(); }catch(e){}
+  try{ await flushReports(); }catch(e){}
+  if(!errs.length){ lastSyncOk=Date.now(); store.set('lastSyncOk',lastSyncOk); }
+  lastSyncErr=errs[0]||''; updateSyncLine();
+  return {ok:!errs.length, reason:errs[0]||''};
+}
+const surveySynced = s=>lastPushed.surveys?.[s.id]===s.updated && !(s.photos||[]).some(p=>p.data && !p.storagePath);
+const tripSynced = t=>lastPushed.trips?.[t.id]===t.updated;
+function syncLineHTML(){
+  const s=view.name==='edit'?cur():null, t=view.name==='trip'?curTrip():null; if(!s && !t) return '';
+  if(!sbUser) return 'Saved on this device (not logged in).';
+  if(s?surveySynced(s):tripSynced(t)) return `✓ Saved on the server${lastSyncOk?` · last synced ${new Date(lastSyncOk).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:''}`;
+  if(!navigator.onLine) return 'Saved on this device. It goes to the server when you are back online.';
+  return lastSyncErr ? `Not yet on the server: ${esc(lastSyncErr)}` : 'Saving to the server…';
+}
+function updateSyncLine(){ const el=document.getElementById('syncLine'); if(el) el.innerHTML=syncLineHTML(); }
 // Photo bytes never go through the surveys table (that's what caused the earlier
 // "statement timeout" on photo-heavy surveys) — they live in the "photos" Storage bucket,
 // one object per photo at "{owner}/{photoId}.jpg". A photo's bytes never change once captured,
@@ -2842,8 +2951,9 @@ async function uploadPhotoIfNeeded(photo){
     const path=`${sbUser.id}/${photo.id}.jpg`;
     const file=dataUrlToFile(photo.data,`${photo.id}.jpg`);
     const {error}=await sb.storage.from('photos').upload(path,file,{contentType:'image/jpeg',upsert:true});
-    if(!error) photo.storagePath=path;
-  }catch(e){}
+    if(error) return error.message||'upload error';
+    photo.storagePath=path;
+  }catch(e){ return e?.message||'upload error'; }
 }
 async function ensurePhotoData(photo){
   if(photo.data || !photo.storagePath || !sb || !sbUser || !navigator.onLine) return;
@@ -2856,21 +2966,23 @@ async function ensurePhotoData(photo){
 }
 async function ensurePhotosData(photos){ for(const p of photos) await ensurePhotoData(p); }
 async function pushDirty(){
-  if(!sb || !sbUser || !navigator.onLine) return;
+  const errs=[]; const fail=(what,e)=>errs.push(`${what} (${e?.message||e||'unknown error'})`);
+  if(!sb || !sbUser || !navigator.onLine) return errs;
   for(const s of S.surveys){
-    if(lastPushed.surveys[s.id]===s.updated) continue;
+    if(lastPushed.surveys[s.id]===s.updated && !s.photos.some(p=>p.data && !p.storagePath)) continue;
     try{
-      for(const p of s.photos) await uploadPhotoIfNeeded(p);
+      let photoErr=''; for(const p of s.photos){ const e=await uploadPhotoIfNeeded(p); if(e) photoErr=e; }
+      if(photoErr) fail('photo upload failed',photoErr);
       const slim={...s, photos:s.photos.map(p=>({id:p.id,label:p.label,w:p.w,h:p.h,savedToLibrary:p.savedToLibrary,storagePath:p.storagePath}))};
       const {error}=await sb.from('surveys').upsert({id:s.id, owner_id:sbUser.id, data:slim, updated_at:new Date(s.updated||Date.now()).toISOString(), deleted:false});
-      if(!error) lastPushed.surveys[s.id]=s.updated;
-    }catch(e){}
+      if(error) fail('survey not saved',error); else if(!photoErr) lastPushed.surveys[s.id]=s.updated;
+    }catch(e){ fail('survey not saved',e); }
   }
   for(const g of S.groups){
     try{
       const {error}=await sb.from('groups').upsert({id:g.id, owner_id:sbUser.id, data:g, updated_at:new Date().toISOString(), deleted:false});
-      if(!error) lastPushed.groups[g.id]=true;
-    }catch(e){}
+      if(error) fail('recipient group not saved',error); else lastPushed.groups[g.id]=true;
+    }catch(e){ fail('recipient group not saved',e); }
   }
   for(const id of [...pendingDeletes.surveys]){
     try{
@@ -2888,8 +3000,8 @@ async function pushDirty(){
     if(lastPushed.trips[t.id]===t.updated) continue;
     try{
       const {error}=await sb.from('trips').upsert({id:t.id, owner_id:sbUser.id, data:t, updated_at:new Date(t.updated||Date.now()).toISOString(), deleted:false});
-      if(!error) lastPushed.trips[t.id]=t.updated;
-    }catch(e){}
+      if(error) fail('trip not saved',error); else lastPushed.trips[t.id]=t.updated;
+    }catch(e){ fail('trip not saved',e); }
   }
   for(const id of [...pendingDeletes.trips]){
     try{
@@ -2898,6 +3010,7 @@ async function pushDirty(){
     }catch(e){}
   }
   store.set('syncPushed', lastPushed); store.set('syncDeletes', pendingDeletes);
+  return errs;
 }
 async function pullRemote(){
   if(!sb || !sbUser || !navigator.onLine) return;
@@ -2993,7 +3106,7 @@ async function loadLocalData(){
     await store.set('tripsMigrated', true);
     if(S.trips.length) persist();
   }
-  lastPushed=(await store.get('syncPushed'))||{};
+  lastPushed=(await store.get('syncPushed'))||{}; lastSyncOk=(await store.get('lastSyncOk'))||0;
   lastPushed.surveys=lastPushed.surveys||{}; lastPushed.groups=lastPushed.groups||{}; lastPushed.trips=lastPushed.trips||{};
   pendingDeletes=(await store.get('syncDeletes'))||{};
   pendingDeletes.surveys=pendingDeletes.surveys||[]; pendingDeletes.groups=pendingDeletes.groups||[]; pendingDeletes.trips=pendingDeletes.trips||[];

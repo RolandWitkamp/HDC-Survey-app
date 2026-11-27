@@ -199,7 +199,7 @@ footer{
         <tr><td>Hodaco Rep &amp; NI Rep</td><td>Stel je naam hier eenmalig per trip in; dit wordt automatisch meegenomen in elke nieuwe survey die je binnen deze trip aanmaakt, en staat in de PDF-header.</td></tr>
         <tr><td>Reason for survey</td><td>Kies uit de lijst (bijv. "New destination"); bij "Other" kun je zelf een reden intypen.</td></tr>
       </table>
-      <p class="hint">Onderaan de trippagina staat een <span class="btn-label">Save trip</span>-knop. Alles wordt ook automatisch opgeslagen terwijl je typt &mdash; deze knop is puur een directe bevestiging, handig als je het zeker wil weten.</p>
+      <p class="hint">Onderaan de trippagina staat een <span class="btn-label">Save trip</span>-knop. Alles wordt ook automatisch opgeslagen terwijl je typt; de knop wacht tot de server het echt heeft ontvangen en zegt het eerlijk als dat (nog) niet gelukt is. Daaronder zie je altijd de status, bijvoorbeeld <i>&#10003; Saved on the server &middot; last synced 14:32</i>.</p>
     </section>
 
     <section class="panel" id="survey">
@@ -212,13 +212,15 @@ footer{
       </table>
       <p>De checklist bestaat uit acht secties, in deze volgorde:</p>
       <p class="order-note">General &middot; Facilities &middot; Location &middot; Rooms &middot; Room safety &middot; Security &middot; Noise &middot; CAO compliance</p>
-      <p>Tik bovenin op een sectie-naam om er direct naartoe te springen &mdash; die balk blijft zichtbaar terwijl je scrolt. Je voortgang staat bovenaan het scherm ("X of Y items filled in"). Tik daarop (of op "items left" onderin) en je ziet alleen nog de vragen die open staan; met <span class="btn-label">Show all questions</span> ga je terug naar alles.</p>
+      <p>Tik bovenin op een sectie-naam om er direct naartoe te springen &mdash; die balk blijft zichtbaar terwijl je scrolt. Je voortgang staat bovenaan het scherm ("X of Y items filled in"). Tik op die tekst (of op "items left" onderin) en je ziet meteen per categorie alleen nog de vragen die open staan; met <span class="btn-label">Show all questions</span> ga je terug naar alles.</p>
       <ul>
+        <li><b>Apple Pencil:</b> tik je met de pen in een tekstveld, dan toont de iPad een klein handschrift-balkje in plaats van het toetsenbord (dat is de iPad-functie <i>Krabbel</i>). Wil je typen, tik dan met je vinger in het veld. Of zet het uit via <i>Instellingen &gt; Apple Pencil &gt; Krabbel</i>.</li>
+        <li>In de lijst <b>Surveys in this trip</b> zet je de hotels in je eigen volgorde: houd het streepjes-icoon rechts op een hotel vast en sleep het naar de goede plek. Die volgorde geldt ook voor de hotelnamen in de samenvatting.</li>
         <li>Onder Hotel vink je <span class="btn-label">We stayed overnight in this hotel</span> aan als je daar overnacht hebt. Dat staat dan in de tripoverzicht (🛏), het rapport, de PDF en de mail.</li>
-        <li>Zie je bij binnenkomst al dat het hotel het niet wordt? Tik onder de voortgang op <span class="btn-label">Finish without answering everything…</span>, kies een reden en licht toe. Je kunt dan meteen het rapport maken; de reden staat in het rapport, de PDF en de mail. Met <span class="btn-label">Undo</span> draai je het terug.</li>
+        <li>Zie je bij binnenkomst al dat het hotel het niet wordt? Tik op het <b>ronde statusbolletje</b> bovenaan de survey (met het kleine vinkje rechtsonder), kies een reden en licht toe. Het vinkje kleurt dan groen en je kunt meteen het rapport maken; de reden staat in het rapport, de PDF en de mail. Tik nog een keer op het bolletje en kies <span class="btn-label">Undo, continue the survey</span> om het terug te draaien.</li>
         <li>Bij veel vragen staat een <span class="btn-label">Details</span>-knop met de exacte CAO-afspraak waarop het antwoord gebaseerd is.</li>
-        <li>Via <span class="btn-label">+ note</span> onder een antwoord kun je een toelichting typen, en zelf aangeven of iets <span class="btn-label">Compliant</span> of <span class="btn-label">Non-compliant</span> is.</li>
-        <li>Elke notitie is een <span class="btn-label">FYI</span> (ter info) of een <span class="btn-label">Finding</span> (bevinding). Een finding komt in het rapport bij de bevindingen, maar maakt het hotel niet automatisch non-compliant. Staat een antwoord zelf al als bevinding (rood), dan staat de notitie standaard op Finding; anders op FYI.</li>
+        <li>Via <span class="btn-label">+ note</span> onder een antwoord typ je een notitie.</li>
+        <li>Bij elke notitie kies je <b>verplicht</b>: <span class="btn-label">FYI</span> (ter info), <span class="btn-label">Finding</span> (bevinding, maakt het hotel niet non-compliant) of <span class="btn-label">Non-compliant</span> (telt mee als non-compliance en zet CAO compliant automatisch op No). Zolang een notitie geen type heeft, staat hij rood gemarkeerd en kun je het rapport niet maken.</li>
         <li>Met <span class="btn-label">📝 Notes</span> (eerste knop in de sectiebalk, en de 📝-knop onderin) open je het notitiescherm. Daar zie je alle notities per categorie, en kun je ook losse notities toevoegen. Kies zelf een categorie, of laat hem op <span class="btn-label">Automatic</span>: dan zet de app de notitie op basis van de tekst in de juiste categorie (bijv. "douche lekt" bij Rooms general, "traffic noise" bij Noise).</li>
         <li>Het eindoordeel (CAO compliant: Yes/No) wordt automatisch bepaald zodra er een afwijkende bevinding is, met een overzicht van alle bevindingen eronder &mdash; je kunt dit altijd handmatig overschrijven.</li>
         <li>Bij "Other facilities" en soortgelijke vragen kun je, als het antwoord Yes is, ook optioneel de openingstijden aangeven (of "24/7"). Laat je dat leeg, dan telt dat niet mee als een niet-ingevuld veld.</li>
@@ -240,9 +242,10 @@ footer{
       <h2><span class="no">06</span> Rapport maken en delen</h2>
       <p>Zodra de checklist 100% is ingevuld, verschijnt onderin de knop <span class="btn-label">Report &amp; share</span>.</p>
       <table class="kv">
-        <tr><td>Aanbevolen route</td><td><span class="btn-label">1. Save PDF</span> opslaan, dan <span class="btn-label">2. Compose mail</span> &mdash; ontvangers en onderwerp staan al klaar, jij voegt alleen de zojuist opgeslagen PDF toe als bijlage.</td></tr>
-        <tr><td>Direct delen</td><td><span class="btn-label">Share with PDF</span> stuurt de PDF in &eacute;&eacute;n stap mee, maar dan plak je de ontvangers (al op je klembord) en het onderwerp zelf.</td></tr>
-        <tr><td>Bewerkbaar</td><td><span class="btn-label">Save Word document</span> voor een versie die je nog kunt aanpassen op een laptop.</td></tr>
+        <tr><td>Mailen</td><td><span class="btn-label">Mail report</span> verstuurt het rapport direct vanuit de app: je ziet nog &eacute;&eacute;n keer de ontvangers en het onderwerp, tikt op <span class="btn-label">Send</span> en klaar. De PDF zit als bijlage in de mail, jij staat in cc en antwoorden komen bij jou binnen. De survey staat daarna automatisch op <i>Sent</i>, met datum en ontvangers.</td></tr>
+        <tr><td>Offline</td><td>Geen verbinding? Dan staat het rapport op <i>Waiting to be sent</i> en gaat het vanzelf de deur uit zodra je weer online bent. Met <span class="btn-label">Cancel</span> haal je het terug.</td></tr>
+        <tr><td>Zelf delen</td><td><span class="btn-label">Share PDF</span> opent het deelmenu (AirDrop, WhatsApp, Bestanden, Mail). De ontvangers staan dan op je klembord om te plakken.</td></tr>
+        <tr><td>Bewerkbaar</td><td><span class="btn-label">Word (editable)</span> voor een versie die je nog kunt aanpassen op een laptop.</td></tr>
       </table>
     </section>
 
@@ -254,7 +257,7 @@ footer{
         <li>Zet een hotelnaam gevolgd door een dubbele punt (<code>Hilton Riyadh:</code>) om een nieuw hotel te starten; regels die beginnen met <code>+</code> of <code>-</code> worden pluspunten en minpunten.</li>
         <li>Voeg zelf een regel <code>Location:</code> toe en de app plaatst daaronder automatisch een kaartje met alle hotels en de luchthaven erop.</li>
       </ul>
-      <p>Exporteren als PDF kan via het icoontje rechtsboven &mdash; elk hotel krijgt daarin zijn eigen pagina.</p>
+      <p>Delen kan via het deel-icoon rechtsboven: kies de stijl (<i>Plus/minus points</i> of <i>Classic trip report</i>) en daarna <span class="btn-label">Share PDF</span> of <span class="btn-label">Word (editable)</span>. In de PDF krijgt elk hotel zijn eigen pagina.</p>
     </section>
 
     <section class="panel" id="data">
@@ -262,6 +265,7 @@ footer{
       <p>Surveys worden automatisch bewaard op de server, gekoppeld aan jouw account &mdash; niet alleen lokaal op dit ene toestel. Log je op een ander toestel in met hetzelfde account, dan zie je dezelfde trips en surveys terug.</p>
       <ul>
         <li>Trips en surveys zijn priv&eacute; voor jouw eigen account; een collega ziet ze niet automatisch.</li>
+        <li>Onderaan elke survey en trip staat <span class="btn-label">Save survey</span> / <span class="btn-label">Save trip</span> met de status eronder: <i>&#10003; Saved on the server</i>, <i>Saved on this device</i> (offline) of <i>Not yet on the server</i> met de reden. Wat nog niet op de server staat, probeert de app vanzelf opnieuw.</li>
         <li>Wil je surveys van een collega inladen, of een eigen reservekopie bewaren? Gebruik <span class="btn-label">Settings</span> &rarr; <span class="btn-label">Export all (JSON)</span> en <span class="btn-label">Restore backup</span>.</li>
       </ul>
       <p class="hint">Ook zonder internet kun je gewoon verder werken &mdash; zodra je weer verbinding hebt, synchroniseert alles automatisch naar de server.</p>
